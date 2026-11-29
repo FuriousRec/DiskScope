@@ -382,7 +382,18 @@ video size:>=500MB
 temp size:>1GB size:<=10GB
 ext:pdf size:>=1MB
 backup ext:tar.gz
+"annual report" ext:pdf size:>=1MB
 ```
+
+Double quotes match a contiguous, case-insensitive phrase within one name, path,
+type or recommendation field: `"annual report"` excludes `annual draft report`.
+Combine phrases with ordinary words and predicates; every term must match.
+Backslashes stay literal, so `"C:\Users\Francis\Annual Reports"` can search a
+Windows path containing spaces. Quoted terms are always text: `"size:>=1GB"`
+searches those characters rather than applying a size predicate. Quotes must
+surround a whole nonempty term and be separated from other terms by whitespace;
+unclosed, empty or joined quotes show guidance and disable export until corrected.
+Quote escapes and wildcards are not supported.
 
 Use `ext:pdf` or `ext:.pdf` to match file names ending in `.pdf`, ignoring
 case. Directories and parent paths do not match extension predicates.
