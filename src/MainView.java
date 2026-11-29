@@ -206,7 +206,7 @@ public class MainView extends StackPane implements NavigationController.Listener
         largestTab.getStyleClass().add("view-tab");
         cleanupTab.getStyleClass().add("view-tab");
         tableCaption.getStyleClass().add("section-caption");
-        resultFilter.setPromptText("Filter... ext:pdf size:>1MB");
+        resultFilter.setPromptText("Filter... \"annual report\" ext:pdf");
         resultFilter.getStyleClass().add("result-filter");
         resultFilter.textProperty().addListener(
                 (observable, previous, current) -> renderActiveTable());

@@ -213,6 +213,65 @@ class StorageItemFilterTest {
         }
     }
 
+    @Test
+    void phrasesRequireContiguousTextAndCombineWithPredicatesForExport() {
+        StorageItem report = item("Annual Report.PDF", 2L << 20, false);
+        StorageItem draft = item("Annual Draft Report.PDF", 2L << 20, false);
+        StorageItem small = item("Annual Report small.pdf", 100, false);
+        StorageItem text = item("Annual Report.txt", 2L << 20, false);
+        List<StorageItem> source = List.of(draft, report, small, text);
+
+        List<StorageItem> visible = StorageItemFilter.filter(source,
+                "\"ANNUAL report\" user ext:pdf size:>=1MB");
+
+        assertEquals(List.of(report), visible);
+        String csv = StorageItemCsvExporter.toCsv(visible);
+        assertTrue(csv.contains("\"Annual Report.PDF\""));
+        assertFalse(csv.contains("Draft"));
+        assertFalse(csv.contains("small.pdf"));
+        assertFalse(csv.contains("Report.txt"));
+        assertEquals(List.of(draft, report, small, text), source);
+    }
+
+    @Test
+    void phrasesPreserveWindowsBackslashesAndInternalSpaces() {
+        StorageItem report = item("C:\\Users\\Francis\\Annual Reports\\final.pdf",
+                StorageType.USER_DATA, CleanupAction.SAFE_TO_REVIEW, "User", "Review");
+        assertEquals(List.of(report), StorageItemFilter.filter(List.of(report),
+                "\"C:\\Users\\Francis\\Annual Reports\" ext:pdf"));
+        assertTrue(StorageItemFilter.filter(List.of(report),
+                "\"Annual  Reports\"").isEmpty());
+    }
+
+    @Test
+    void multiplePhrasesCanMatchDifferentFieldsButCannotSpanFieldBoundaries() {
+        StorageItem item = item("report.pdf", StorageType.USER_DATA,
+                CleanupAction.SAFE_TO_REVIEW, "User files", "Review manually");
+        assertEquals(List.of(item), StorageItemFilter.filter(List.of(item),
+                "\"user files\"\t\"review manually\""));
+        assertTrue(StorageItemFilter.filter(List.of(item),
+                "\"files review\"").isEmpty());
+    }
+
+    @Test
+    void quotedPredicateSyntaxIsLiteralText() {
+        StorageItem note = item("size:>=1GB ext:*.pdf", 1, false);
+        assertEquals(List.of(note), StorageItemFilter.filter(List.of(note),
+                "\"size:>=1GB\" \"ext:*.pdf\""));
+        assertTrue(StorageItemFilter.filter(List.of(note), "size:>=1GB").isEmpty());
+    }
+
+    @Test
+    void malformedPhrasesAreRejectedEvenWithoutRows() {
+        for (String query : List.of("\"annual report", "\"\"", "\"  \"",
+                "annual\"report", "\"annual\"report", "\"annual\"\"report\"")) {
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> StorageItemFilter.filter(List.of(), query));
+            assertTrue(error.getMessage().contains("Invalid quoted phrase"));
+            assertTrue(error.getMessage().contains("\"annual report\" ext:pdf"));
+        }
+    }
+
     private static StorageItem item(
             String name, long size, boolean directory) {
         return new StorageItem(new File("reports.pdf", name), name, size, directory,

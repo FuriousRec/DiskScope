@@ -30,7 +30,14 @@ public final class StorageItemFilter {
         List<String> textTerms = new ArrayList<>();
         List<SizeConstraint> sizeConstraints = new ArrayList<>();
         List<String> extensions = new ArrayList<>();
-        for (String term : strippedQuery.split("\\s+")) {
+        for (SearchTerm searchTerm : tokenize(strippedQuery)) {
+            String term = searchTerm.value();
+            // Quoted terms are always literal text, even when they resemble
+            // a size or extension predicate.
+            if (searchTerm.quoted()) {
+                textTerms.add(normalize(term));
+                continue;
+            }
             Matcher matcher = SIZE_TERM.matcher(term);
             if (matcher.matches()) {
                 sizeConstraints.add(new SizeConstraint(
@@ -60,6 +67,49 @@ public final class StorageItemFilter {
                 .toList();
     }
 
+    private static List<SearchTerm> tokenize(String query) {
+        List<SearchTerm> terms = new ArrayList<>();
+        int position = 0;
+        while (position < query.length()) {
+            if (Character.isWhitespace(query.charAt(position))) {
+                position++;
+                continue;
+            }
+            boolean quoted = query.charAt(position) == '"';
+            int start = quoted ? ++position : position;
+            while (position < query.length()
+                    && (quoted ? query.charAt(position) != '"'
+                               : !Character.isWhitespace(query.charAt(position)))) {
+                if (!quoted && query.charAt(position) == '"') {
+                    throw invalidPhrase();
+                }
+                position++;
+            }
+            if (quoted && position == query.length()) {
+                throw invalidPhrase();
+            }
+            String value = query.substring(start, position);
+            if (quoted) {
+                position++; // closing quote; backslashes in Windows paths stay literal
+                if (value.isBlank() || (position < query.length()
+                        && !Character.isWhitespace(query.charAt(position)))) {
+                    throw invalidPhrase();
+                }
+            }
+            terms.add(new SearchTerm(value, quoted));
+        }
+        return terms;
+    }
+
+    private static IllegalArgumentException invalidPhrase() {
+        return new IllegalArgumentException(
+                "Invalid quoted phrase. Use nonempty double-quoted phrases separated "
+                        + "by spaces (for example \"annual report\" ext:pdf).");
+    }
+
+    private record SearchTerm(String value, boolean quoted) {
+    }
+
     private static boolean matchesAll(
             StorageItem item,
             List<String> textTerms,
@@ -73,16 +123,17 @@ public final class StorageItemFilter {
             }
         }
 
-        String searchable = normalize(String.join(" ",
+        List<String> searchableFields = java.util.stream.Stream.of(
                 item.name(),
                 item.file().getAbsolutePath(),
                 item.typeLabel(),
                 item.recommendationLabel(),
                 item.storageType().name().replace('_', ' '),
-                item.cleanupAction().name().replace('_', ' ')));
+                item.cleanupAction().name().replace('_', ' '))
+                .map(StorageItemFilter::normalize).toList();
 
         for (String term : textTerms) {
-            if (!searchable.contains(term)) {
+            if (searchableFields.stream().noneMatch(field -> field.contains(term))) {
                 return false;
             }
         }
