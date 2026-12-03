@@ -29,6 +29,12 @@ public class StorageScanner {
         // ANCHOR: Safe Folder Access
         private static File[] listFilesSafely(File folder) {
 
+                // A selected scan root must follow the same no-link policy
+                // as children discovered during traversal. Skips are not errors.
+                if (isSymbolicLink(folder)) {
+                        return null;
+                }
+
                 try {
 
                         File[] contents = folder.listFiles();
@@ -222,6 +228,12 @@ public class StorageScanner {
         // ANCHOR: Scan All Files
         public static List<FileInfo> scanAllFiles(
                         File folder) {
+
+                // Check before cache lookup: this path may have been replaced
+                // by a link since the original directory was scanned.
+                if (isSymbolicLink(folder)) {
+                        return new ArrayList<>();
+                }
 
                 String folderPath = folder.getAbsolutePath();
 

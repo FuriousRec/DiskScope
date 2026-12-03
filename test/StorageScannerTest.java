@@ -39,6 +39,62 @@ class StorageScannerTest {
     }
 
     @Test
+    void symbolicLinkRootsAreSkippedByEveryScanEntryPoint() throws IOException {
+        Path target = Files.createDirectories(root.resolve("target"));
+        Path nested = Files.createDirectories(target.resolve("nested"));
+        Files.write(target.resolve("direct.bin"), new byte[3]);
+        Files.write(nested.resolve("nested.bin"), new byte[7]);
+        Path link = root.resolve("linked-root");
+        createSymbolicLinkOrSkip(link, target);
+
+        assertEquals(0, StorageScanner.calculateFolderSize(link.toFile()));
+        assertTrue(StorageScanner.scanFolders(link.toFile()).isEmpty());
+        assertTrue(StorageScanner.scanDirectFiles(link.toFile()).isEmpty());
+        assertTrue(StorageScanner.scanAllFiles(link.toFile()).isEmpty());
+        var found = new java.util.ArrayList<FileInfo>();
+        StorageScanner.findFilesRecursively(link.toFile(), found);
+        assertTrue(found.isEmpty());
+        assertEquals(0, StorageScanner.getScannedCount());
+        assertEquals(0, StorageScanner.getInaccessibleCount(), "Skipped links are not access errors");
+        // Scanning the real target still works; the policy excludes the alias.
+        assertEquals(10, StorageScanner.calculateFolderSize(target.toFile()));
+        assertEquals(2, StorageScanner.scanAllFiles(target.toFile()).size());
+    }
+
+    @Test
+    void symbolicLinkRootCannotServePreviouslyCachedDirectoryResults() throws IOException {
+        Path cachedRoot = Files.createDirectory(root.resolve("cached"));
+        Path oldFile = Files.write(cachedRoot.resolve("old.bin"), new byte[3]);
+        Path target = Files.createDirectory(root.resolve("target"));
+        Files.write(target.resolve("new.bin"), new byte[7]);
+        // Probe support before changing even test-owned paths, so unsupported
+        // platforms report an explicit skip rather than an unrelated failure.
+        Path probe = root.resolve("probe");
+        createSymbolicLinkOrSkip(probe, target);
+        Files.delete(probe);
+        assertEquals(3, StorageScanner.calculateFolderSize(cachedRoot.toFile()));
+        assertEquals(1, StorageScanner.scanAllFiles(cachedRoot.toFile()).size());
+
+        Files.delete(oldFile);
+        Files.delete(cachedRoot);
+        Files.createSymbolicLink(cachedRoot, target);
+
+        assertEquals(0, StorageScanner.calculateFolderSize(cachedRoot.toFile()));
+        assertTrue(StorageScanner.scanAllFiles(cachedRoot.toFile()).isEmpty(),
+                "The root link check must run before reading the scan cache");
+        assertTrue(StorageScanner.scanFolders(cachedRoot.toFile()).isEmpty());
+        assertTrue(StorageScanner.scanDirectFiles(cachedRoot.toFile()).isEmpty());
+    }
+
+    private static void createSymbolicLinkOrSkip(Path link, Path target) throws IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (UnsupportedOperationException | SecurityException | IOException exception) {
+            assumeTrue(false, "Symbolic links are unavailable: " + exception.getMessage());
+        }
+    }
+
+    @Test
     void relativePathInvalidatesAbsoluteAncestorCaches() throws IOException {
         Path directory = Files.createDirectories(root.resolve("nested"));
         Path file = Files.write(directory.resolve("data.bin"), new byte[3]);
