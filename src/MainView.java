@@ -16,6 +16,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -207,6 +208,9 @@ public class MainView extends StackPane implements NavigationController.Listener
         cleanupTab.getStyleClass().add("view-tab");
         tableCaption.getStyleClass().add("section-caption");
         resultFilter.setPromptText("Filter... \"annual report\" ext:pdf");
+        resultFilter.setTooltip(new Tooltip(
+                "Combine text or quoted phrases with kind:file, kind:directory, "
+                        + "ext:pdf and size:>=1MB."));
         resultFilter.getStyleClass().add("result-filter");
         resultFilter.textProperty().addListener(
                 (observable, previous, current) -> renderActiveTable());

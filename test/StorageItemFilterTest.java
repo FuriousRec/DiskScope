@@ -272,6 +272,60 @@ class StorageItemFilterTest {
         }
     }
 
+    @Test
+    void kindUsesDirectoryMetadataAndPreservesRowOrder() {
+        StorageItem directory = item("archive.pdf", 100, true);
+        StorageItem file = item("directory-notes.txt", 100, false);
+        StorageItem secondDirectory = item("files", 100, true);
+        StorageItem secondFile = item("folder.pdf", 100, false);
+        List<StorageItem> source = List.of(directory, file, secondDirectory, secondFile);
+        assertEquals(List.of(file, secondFile), StorageItemFilter.filter(source, "KIND:FiLe"));
+        assertEquals(List.of(directory, secondDirectory),
+                StorageItemFilter.filter(source, "kind:DIRECTORY"));
+        assertEquals(List.of(directory, file, secondDirectory, secondFile), source);
+    }
+
+    @Test
+    void kindCombinesWithPhrasesSizeAndExtensionBeforeCsvExport() {
+        StorageItem directory = item("Annual Report folder.pdf", 3L << 20, true);
+        StorageItem report = item("Annual Report.PDF", 2L << 20, false);
+        StorageItem small = item("Annual Report small.pdf", 100, false);
+        StorageItem text = item("Annual Report.txt", 2L << 20, false);
+        List<StorageItem> visible = StorageItemFilter.filter(
+                List.of(directory, report, small, text),
+                "kind:file \"annual report\" ext:pdf size:>=1MB");
+        assertEquals(List.of(report), visible);
+        String csv = StorageItemCsvExporter.toCsv(visible);
+        assertTrue(csv.contains("\"Annual Report.PDF\""));
+        assertFalse(csv.contains("folder.pdf"));
+        assertFalse(csv.contains("small.pdf"));
+        assertFalse(csv.contains("Report.txt"));
+        assertEquals(List.of(directory), StorageItemFilter.filter(
+                List.of(directory, report), "kind:directory \"annual report\" size:>=1MB"));
+    }
+
+    @Test
+    void quotedKindsAreLiteralAndRepeatedPredicatesUseAndSemantics() {
+        StorageItem literal = item("kind:directory", 100, false);
+        StorageItem directory = item("archive", 100, true);
+        List<StorageItem> source = List.of(literal, directory);
+        assertEquals(List.of(literal), StorageItemFilter.filter(source, "\"kind:directory\""));
+        assertEquals(List.of(literal), StorageItemFilter.filter(source, "kind:file kind:file"));
+        assertTrue(StorageItemFilter.filter(source, "kind:file kind:directory").isEmpty());
+        assertTrue(StorageItemFilter.filter(source, "kind:directory ext:pdf").isEmpty());
+    }
+
+    @Test
+    void malformedKindsGiveGuidanceEvenWithoutRows() {
+        for (String query : List.of("kind:", "kind:folder", "kind:files",
+                "kind:*", "kind:file,directory")) {
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> StorageItemFilter.filter(List.of(), query));
+            assertTrue(error.getMessage().contains(query));
+            assertTrue(error.getMessage().contains("Use kind:file or kind:directory"));
+        }
+    }
+
     private static StorageItem item(
             String name, long size, boolean directory) {
         return new StorageItem(new File("reports.pdf", name), name, size, directory,

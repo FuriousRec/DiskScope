@@ -384,6 +384,8 @@ temp size:>1GB size:<=10GB
 ext:pdf size:>=1MB
 backup ext:tar.gz
 "annual report" ext:pdf size:>=1MB
+kind:file ext:pdf
+kind:directory size:>=1GB
 ```
 
 Double quotes match a contiguous, case-insensitive phrase within one name, path,
@@ -395,6 +397,13 @@ searches those characters rather than applying a size predicate. Quotes must
 surround a whole nonempty term and be separated from other terms by whitespace;
 unclosed, empty or joined quotes show guidance and disable export until corrected.
 Quote escapes and wildcards are not supported.
+
+Use `kind:file` or `kind:directory` to select rows by their scanned kind,
+ignoring case. This uses the directory flag rather than names, extensions or
+parent paths. Kind predicates combine with text, phrases and size/extension
+predicates; every term must match. Repeating the same kind has no extra effect,
+and combining both kinds yields no matches. Quoted `"kind:file"` remains literal
+text. Invalid kinds show guidance and disable export until corrected.
 
 Use `ext:pdf` or `ext:.pdf` to match file names ending in `.pdf`, ignoring
 case. Directories and parent paths do not match extension predicates.

@@ -30,6 +30,7 @@ public final class StorageItemFilter {
         List<String> textTerms = new ArrayList<>();
         List<SizeConstraint> sizeConstraints = new ArrayList<>();
         List<String> extensions = new ArrayList<>();
+        List<Kind> kinds = new ArrayList<>();
         for (SearchTerm searchTerm : tokenize(strippedQuery)) {
             String term = searchTerm.value();
             // Quoted terms are always literal text, even when they resemble
@@ -57,13 +58,21 @@ public final class StorageItemFilter {
                                     + "\". Use ext:pdf or ext:tar.gz (an optional leading dot is allowed).");
                 }
                 extensions.add("." + extension);
+            } else if (term.regionMatches(true, 0, "kind:", 0, 5)) {
+                kinds.add(switch (normalize(term.substring(5))) {
+                    case "file" -> Kind.FILE;
+                    case "directory" -> Kind.DIRECTORY;
+                    default -> throw new IllegalArgumentException(
+                            "Invalid kind filter \"" + term
+                                    + "\". Use kind:file or kind:directory.");
+                });
             } else {
                 textTerms.add(normalize(term));
             }
         }
 
         return items.stream()
-                .filter(item -> matchesAll(item, textTerms, sizeConstraints, extensions))
+                .filter(item -> matchesAll(item, textTerms, sizeConstraints, extensions, kinds))
                 .toList();
     }
 
@@ -110,11 +119,21 @@ public final class StorageItemFilter {
     private record SearchTerm(String value, boolean quoted) {
     }
 
+    private enum Kind { FILE, DIRECTORY }
+
     private static boolean matchesAll(
             StorageItem item,
             List<String> textTerms,
             List<SizeConstraint> sizeConstraints,
-            List<String> extensions) {
+            List<String> extensions,
+            List<Kind> kinds) {
+
+        for (Kind kind : kinds) {
+            // Use scan metadata: names and parent paths do not determine kind.
+            if (item.directory() != (kind == Kind.DIRECTORY)) {
+                return false;
+            }
+        }
 
         for (String extension : extensions) {
             // Match the file's name, never a parent path or a dotted directory.
