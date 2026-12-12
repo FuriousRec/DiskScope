@@ -451,8 +451,15 @@ mvn verify
 ```
 
 GitHub Actions compiles the application and runs the tests on Java 21 on both
-Ubuntu and Windows for every push and pull request. Native NTFS access still
-requires Windows and is outside this unit-test suite.
+Ubuntu and Windows for every push and pull request. Synthetic FILE-record tests also exercise resident and nonresident unnamed
+`$DATA` parsing without opening a volume. The parser checks the returned record
+length and each attribute's own bounds before accepting a logical size; truncated
+headers, overflowing lengths and resident payloads outside their attribute
+remain unresolved instead of producing misleading totals. The existing size
+fallback can then attempt filesystem resolution. Tests include empty resident
+files, 64-bit sizes, named streams and later extents. The layout follows
+[Microsoft's attribute-record documentation](https://learn.microsoft.com/en-us/windows/win32/devnotes/attribute-record-header).
+Native NTFS access still requires Windows and is outside this unit-test suite.
 
 ---
 

@@ -783,9 +783,13 @@ public class NtfsSizeReader {
                         20
                 );
 
+        // Do not interpret the FILE header as an attribute.
+        if (attributeOffset < 24) {
+            return -1;
+        }
+
         // ANCHOR: Walk NTFS Attributes
-        while (attributeOffset + 16
-                <= recordLength) {
+        while (attributeOffset <= recordLength - 16) {
 
             int attributeType =
                     readInt(
@@ -803,10 +807,9 @@ public class NtfsSizeReader {
                             attributeOffset + 4
                     );
 
-            if (attributeLength <= 0
-                    || attributeOffset
-                    + attributeLength
-                    > recordLength) {
+            // Compare with the remaining bytes to avoid integer overflow.
+            if (attributeLength < 16
+                    || attributeLength > recordLength - attributeOffset) {
 
                 break;
             }
@@ -826,26 +829,34 @@ public class NtfsSizeReader {
                     == DATA_ATTRIBUTE
                     && nameLength == 0) {
 
+                if ((formCode == 0 && attributeLength < 24)
+                        || (formCode == 1 && attributeLength < 64)) {
+                    return -1;
+                }
+
                 // ANCHOR: Resident DATA
                 if (formCode == 0) {
 
-                    if (attributeOffset + 20
-                            <= recordLength) {
+                    if (attributeLength >= 24) {
 
-                        return Integer.toUnsignedLong(
-                                readInt(
-                                        record,
-                                        attributeOffset + 16
-                                )
-                        );
+                        long valueLength = Integer.toUnsignedLong(
+                                readInt(record, attributeOffset + 16));
+                        int valueOffset = readUnsignedShort(record, attributeOffset + 20);
+                        // Resident payload must fit its own attribute, not just
+                        // the surrounding reusable FILE-record buffer.
+                        if (valueOffset < 24 || valueOffset > attributeLength
+                                || valueLength > attributeLength - valueOffset) {
+                            return -1;
+                        }
+                        return valueLength;
                     }
                 }
 
                 // ANCHOR: Nonresident DATA
                 if (formCode == 1) {
 
-                    if (attributeOffset + 56
-                            <= recordLength) {
+                    // Require the fixed header through ValidDataLength.
+                    if (attributeLength >= 64) {
 
                         long lowestVcn =
                                 readLong(
@@ -885,7 +896,7 @@ public class NtfsSizeReader {
             byte[] record,
             int recordLength) {
 
-        if (recordLength < 24) {
+        if (record == null || recordLength < 24 || recordLength > record.length) {
             return false;
         }
 
