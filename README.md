@@ -53,6 +53,8 @@ That is roughly a **75x improvement** for the initial full-drive scan on the dev
 - Cycle-safe NTFS file queries that expand each directory ID once, including self-referencing roots
 - Folder-size aggregation
 - Largest-files view
+- Deterministic largest-file selection: size descending, then full path ascending
+  using Java's case-sensitive string order, including ties at the result limit
 - Largest-files selection applies cleanup eligibility before the 20-file limit,
   so protected or otherwise ineligible files do not crowd out reviewable files
 - Live multi-term filtering by name, path, category, recommendation, file extension, and
