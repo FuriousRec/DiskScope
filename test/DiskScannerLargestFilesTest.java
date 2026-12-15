@@ -47,6 +47,42 @@ class DiskScannerLargestFilesTest {
     }
 
     @Test
+    void fallbackBreaksSizeTiesBeforeApplyingTheLimit() throws Exception {
+        for (String name : List.of("c.bin", "b.bin", "a.bin")) {
+            Files.write(root.resolve(name), new byte[7]);
+        }
+        Files.write(root.resolve("largest.bin"), new byte[20]);
+        assertEquals(List.of("largest.bin", "a.bin", "b.bin"),
+                names(DiskScanner.scanLargestFiles(root.toFile(), 3)));
+        assertEquals(List.of("largest.bin", "b.bin", "c.bin"),
+                names(DiskScanner.scanLargestFiles(root.toFile(), 3,
+                        file -> !file.path().endsWith("a.bin"))));
+    }
+
+    @Test
+    void fastHeapUsesTheSameTieOrderForEveryEnumerationOrder() throws Exception {
+        installFastIndex();
+        Map<Long, List<MftEntry>> children = map("childrenByParentId");
+        List<MftEntry> entries = new ArrayList<>(List.of(
+                entry(10, 5, "c.bin", 7), entry(11, 5, "b.bin", 7),
+                entry(12, 5, "a.bin", 7), entry(13, 5, "largest.bin", 20)));
+        for (int direction = 0; direction < 2; direction++) {
+            for (int rotation = 0; rotation < entries.size(); rotation++) {
+                java.util.Collections.rotate(entries, 1);
+                children.put(5L, List.copyOf(entries));
+                assertEquals(List.of("largest.bin", "a.bin", "b.bin"),
+                        names(DiskScanner.scanLargestFiles(root.toFile(), 3)));
+                assertEquals(List.of("largest.bin", "a.bin"),
+                        names(DiskScanner.scanLargestFiles(root.toFile(), 2)));
+                assertEquals(List.of("largest.bin", "b.bin", "c.bin"),
+                        names(DiskScanner.scanLargestFiles(root.toFile(), 3,
+                                file -> !file.path().endsWith("a.bin"))));
+            }
+            java.util.Collections.reverse(entries);
+        }
+    }
+
+    @Test
     void fastQueriesVisitSelfReferencingRootOnlyOnce() throws Exception {
         installFastIndex();
         Map<Long, List<MftEntry>> children = map("childrenByParentId");

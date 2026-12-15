@@ -15,6 +15,11 @@ import java.util.function.Predicate;
 
 public class DiskScanner {
 
+    // One total order for selection and display in both scanner modes.
+    private static final Comparator<FileInfo> LARGEST_FILE_ORDER =
+            Comparator.comparingLong(FileInfo::sizeInBytes).reversed()
+                    .thenComparing(FileInfo::path);
+
     // ANCHOR: Scanner Mode
     private enum ScannerMode {
         FAST_NTFS,
@@ -222,6 +227,7 @@ public class DiskScanner {
 
             return new ArrayList<>(fallbackFiles.stream()
                     .filter(eligibleFile)
+                    .sorted(LARGEST_FILE_ORDER)
                     .limit(limit)
                     .toList());
         }
@@ -233,9 +239,9 @@ public class DiskScanner {
             return List.of();
         }
 
+        // Evict the worst retained candidate: smallest size, then largest path.
         PriorityQueue<FileInfo> largestFiles = new PriorityQueue<>(
-                Comparator.comparingLong(
-                        FileInfo::sizeInBytes));
+                LARGEST_FILE_ORDER.reversed());
 
         Deque<FolderNode> foldersToVisit = new ArrayDeque<>();
         Set<Long> visitedDirectories = new HashSet<>();
@@ -293,10 +299,7 @@ public class DiskScanner {
 
         List<FileInfo> sortedLargestFiles = new ArrayList<>(largestFiles);
 
-        sortedLargestFiles.sort(
-                Comparator.comparingLong(
-                        FileInfo::sizeInBytes)
-                        .reversed());
+        sortedLargestFiles.sort(LARGEST_FILE_ORDER);
 
         return sortedLargestFiles;
     }
