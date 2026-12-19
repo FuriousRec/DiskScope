@@ -1,7 +1,10 @@
 import java.io.IOException;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Objects;
 
@@ -15,17 +18,28 @@ final class StorageItemCsvExporter {
     }
 
     static void write(Path destination, List<StorageItem> items) throws IOException {
-        Objects.requireNonNull(destination, "destination");
-        Files.writeString(
-                destination,
-                toCsv(items),
-                StandardCharsets.UTF_8);
+        Path target = Objects.requireNonNull(destination, "destination").toAbsolutePath();
+        Objects.requireNonNull(items, "items");
+        if (Files.isDirectory(target)) {
+            throw new IOException("CSV destination is a directory: " + target);
+        }
+        Path pending = Files.createTempFile(target.getParent(), ".diskscope-", ".csv.tmp");
+        try {
+            try (Writer csv = Files.newBufferedWriter(pending, StandardCharsets.UTF_8)) {
+                writeRows(csv, items);
+            }
+            try {
+                Files.move(pending, target,
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException exception) {
+                Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(pending);
+        }
     }
 
-    static String toCsv(List<StorageItem> items) {
-        Objects.requireNonNull(items, "items");
-
-        StringBuilder csv = new StringBuilder();
+    private static void writeRows(Writer csv, List<StorageItem> items) throws IOException {
         // A UTF-8 BOM lets current Windows spreadsheet applications recognize
         // non-ASCII filenames without requiring an import wizard.
         csv.append('\uFEFF').append(HEADER);
@@ -35,7 +49,7 @@ final class StorageItemCsvExporter {
             appendText(csv, item.name());
             csv.append(',');
             appendText(csv, item.file().getAbsolutePath());
-            csv.append(',').append(item.sizeInBytes()).append(',');
+            csv.append(',').append(Long.toString(item.sizeInBytes())).append(',');
             appendText(csv, item.directory() ? "Directory" : "File");
             csv.append(',');
             appendText(csv, item.storageType().name());
@@ -45,11 +59,9 @@ final class StorageItemCsvExporter {
             appendText(csv, item.recommendationLabel());
             csv.append("\r\n");
         }
-
-        return csv.toString();
     }
 
-    private static void appendText(StringBuilder csv, String value) {
+    private static void appendText(Writer csv, String value) throws IOException {
         String safe = neutralizeFormula(Objects.requireNonNull(value, "CSV field"));
         csv.append('"')
                 .append(safe.replace("\"", "\"\""))

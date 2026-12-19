@@ -5,12 +5,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class StorageItemFilterTest {
+    @TempDir
+    Path temporaryDirectory;
+
+    private String exportCsv(List<StorageItem> items) throws IOException {
+        Path destination = temporaryDirectory.resolve("visible.csv");
+        StorageItemCsvExporter.write(destination, items);
+        return Files.readString(destination);
+    }
 
     @Test
     void matchesAllTermsAcrossNamePathCategoryAndRecommendation() {
@@ -177,7 +189,7 @@ class StorageItemFilterTest {
     }
 
     @Test
-    void extensionCombinesWithTextAndSizeAndFlowsIntoCsvExport() {
+    void extensionCombinesWithTextAndSizeAndFlowsIntoCsvExport() throws IOException {
         StorageItem annual = item("Annual.PDF", 2L << 20, false);
         StorageItem draft = item("Annual-draft.pdf", 100, false);
         StorageItem notes = item("notes.pdf", 3L << 20, false);
@@ -185,7 +197,7 @@ class StorageItemFilterTest {
                 List.of(annual, draft, notes), "annual ext:pdf size:>=1MB");
 
         assertEquals(List.of(annual), visible);
-        String csv = StorageItemCsvExporter.toCsv(visible);
+        String csv = exportCsv(visible);
         assertTrue(csv.contains("\"Annual.PDF\""));
         assertFalse(csv.contains("Annual-draft.pdf"));
         assertFalse(csv.contains("notes.pdf"));
@@ -214,7 +226,7 @@ class StorageItemFilterTest {
     }
 
     @Test
-    void phrasesRequireContiguousTextAndCombineWithPredicatesForExport() {
+    void phrasesRequireContiguousTextAndCombineWithPredicatesForExport() throws IOException {
         StorageItem report = item("Annual Report.PDF", 2L << 20, false);
         StorageItem draft = item("Annual Draft Report.PDF", 2L << 20, false);
         StorageItem small = item("Annual Report small.pdf", 100, false);
@@ -225,7 +237,7 @@ class StorageItemFilterTest {
                 "\"ANNUAL report\" user ext:pdf size:>=1MB");
 
         assertEquals(List.of(report), visible);
-        String csv = StorageItemCsvExporter.toCsv(visible);
+        String csv = exportCsv(visible);
         assertTrue(csv.contains("\"Annual Report.PDF\""));
         assertFalse(csv.contains("Draft"));
         assertFalse(csv.contains("small.pdf"));
@@ -286,7 +298,7 @@ class StorageItemFilterTest {
     }
 
     @Test
-    void kindCombinesWithPhrasesSizeAndExtensionBeforeCsvExport() {
+    void kindCombinesWithPhrasesSizeAndExtensionBeforeCsvExport() throws IOException {
         StorageItem directory = item("Annual Report folder.pdf", 3L << 20, true);
         StorageItem report = item("Annual Report.PDF", 2L << 20, false);
         StorageItem small = item("Annual Report small.pdf", 100, false);
@@ -295,7 +307,7 @@ class StorageItemFilterTest {
                 List.of(directory, report, small, text),
                 "kind:file \"annual report\" ext:pdf size:>=1MB");
         assertEquals(List.of(report), visible);
-        String csv = StorageItemCsvExporter.toCsv(visible);
+        String csv = exportCsv(visible);
         assertTrue(csv.contains("\"Annual Report.PDF\""));
         assertFalse(csv.contains("folder.pdf"));
         assertFalse(csv.contains("small.pdf"));
