@@ -370,6 +370,15 @@ public class DiskScanner {
         return files;
     }
 
+    /** Refreshes cached fallback queries for this folder while retaining any NTFS index. */
+    static boolean refreshFallbackFolder(File folder) {
+        if (isFastMode()) {
+            return false;
+        }
+        StorageScanner.invalidateCache(folder);
+        return true;
+    }
+
     // ANCHOR: Invalidate After Delete
     public static void invalidateCache(File item) {
 

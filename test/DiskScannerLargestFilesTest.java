@@ -1,4 +1,5 @@
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,6 +43,38 @@ class DiskScannerLargestFilesTest {
     @Test
     void fastIndexFiltersBeforeBoundedHeapSelection() throws Exception {
         installFastIndex();
+        assertTrue(DiskScanner.isFastMode());
+        assertLargestEligibleFiles();
+    }
+
+    @Test
+    void refreshingFallbackFolderUpdatesTotalsAndLargestFiles() throws Exception {
+        Path folder = Files.createDirectories(root.resolve("selected"));
+        Path nested = Files.createDirectory(folder.resolve("nested"));
+        Path sibling = Files.createDirectory(root.resolve("sibling"));
+        Files.write(nested.resolve("old.bin"), new byte[3]);
+        Path siblingFile = Files.write(sibling.resolve("sibling.bin"), new byte[5]);
+
+        assertEquals(3, DiskScanner.scanFolders(folder.toFile()).getFirst().sizeInBytes());
+        assertEquals(List.of("old.bin"), names(DiskScanner.scanLargestFiles(folder.toFile(), 1)));
+        assertEquals(5, DiskScanner.scanLargestFiles(sibling.toFile(), 1).getFirst().sizeInBytes());
+
+        Files.write(nested.resolve("new.bin"), new byte[7]);
+        Files.write(siblingFile, new byte[11]);
+        assertEquals(3, DiskScanner.scanFolders(folder.toFile()).getFirst().sizeInBytes());
+        assertEquals(List.of("old.bin"), names(DiskScanner.scanLargestFiles(folder.toFile(), 1)));
+
+        assertTrue(DiskScanner.refreshFallbackFolder(folder.toFile()));
+        assertEquals(10, DiskScanner.scanFolders(folder.toFile()).getFirst().sizeInBytes());
+        assertEquals(List.of("new.bin"), names(DiskScanner.scanLargestFiles(folder.toFile(), 1)));
+        assertEquals(5, DiskScanner.scanLargestFiles(sibling.toFile(), 1).getFirst().sizeInBytes(),
+                "Refreshing one folder should retain the unrelated sibling cache");
+    }
+
+    @Test
+    void refreshingFolderViewRetainsFastIndex() throws Exception {
+        installFastIndex();
+        assertFalse(DiskScanner.refreshFallbackFolder(root.toFile()));
         assertTrue(DiskScanner.isFastMode());
         assertLargestEligibleFiles();
     }

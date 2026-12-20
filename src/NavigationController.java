@@ -19,6 +19,10 @@ public class NavigationController {
         void scanFailed(Throwable throwable);
     }
 
+    private enum IndexAction {
+        INITIALIZE, REUSE, REFRESH_VIEW
+    }
+
     private final Listener listener;
     private final Deque<File> backStack = new ArrayDeque<>();
 
@@ -38,7 +42,7 @@ public class NavigationController {
 
         backStack.clear();
         currentDrive = drive;
-        runScan(drive, drive, false, true);
+        runScan(drive, drive, false, IndexAction.INITIALIZE);
     }
 
     public void openFolder(File folder) {
@@ -52,7 +56,7 @@ public class NavigationController {
 
         boolean needsIndex = indexedDrive == null || !sameDrive(indexedDrive, drive);
 
-        runScan(drive, folder, true, needsIndex);
+        runScan(drive, folder, true, needsIndex ? IndexAction.INITIALIZE : IndexAction.REUSE);
     }
 
     public void refresh() {
@@ -60,7 +64,8 @@ public class NavigationController {
             return;
         }
 
-        runScan(currentDrive, currentFolder, false, indexedDrive == null);
+        runScan(currentDrive, currentFolder, false,
+                indexedDrive == null ? IndexAction.INITIALIZE : IndexAction.REFRESH_VIEW);
     }
 
     public void back() {
@@ -70,7 +75,8 @@ public class NavigationController {
 
         File previous = backStack.pop();
         File drive = previous.toPath().getRoot().toFile();
-        runScan(drive, previous, false, indexedDrive == null || !sameDrive(indexedDrive, drive));
+        boolean needsIndex = indexedDrive == null || !sameDrive(indexedDrive, drive);
+        runScan(drive, previous, false, needsIndex ? IndexAction.INITIALIZE : IndexAction.REUSE);
     }
 
     public void up() {
@@ -84,7 +90,7 @@ public class NavigationController {
         }
     }
 
-    private void runScan(File drive, File targetFolder, boolean rememberCurrentFolder, boolean initializeScanner) {
+    private void runScan(File drive, File targetFolder, boolean rememberCurrentFolder, IndexAction indexAction) {
         if (running || drive == null || targetFolder == null) {
             return;
         }
@@ -104,9 +110,12 @@ public class NavigationController {
                 DiskScanner.setProgress((path, scanned) ->
                         updateMessage("Pac-Man is chewing through " + scanned + " folders"));
 
-                if (initializeScanner) {
+                if (indexAction == IndexAction.INITIALIZE) {
                     updateMessage("Indexing " + drive.getAbsolutePath());
                     DiskScanner.initialize(drive);
+                } else if (indexAction == IndexAction.REFRESH_VIEW
+                        && DiskScanner.refreshFallbackFolder(targetFolder)) {
+                    updateMessage("Reading current folder from disk");
                 } else {
                     updateMessage("Using current index");
                 }
@@ -164,7 +173,7 @@ public class NavigationController {
             ScanSnapshot snapshot = task.getValue();
             currentDrive = drive;
             currentFolder = targetFolder;
-            if (initializeScanner) {
+            if (indexAction == IndexAction.INITIALIZE) {
                 indexedDrive = drive;
             }
             listener.scanCompleted(snapshot);
