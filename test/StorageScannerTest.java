@@ -12,6 +12,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.io.TempDirFactory;
 import org.junit.jupiter.api.extension.AnnotatedElementContext;
@@ -84,6 +86,73 @@ class StorageScannerTest {
                 "The root link check must run before reading the scan cache");
         assertTrue(StorageScanner.scanFolders(cachedRoot.toFile()).isEmpty());
         assertTrue(StorageScanner.scanDirectFiles(cachedRoot.toFile()).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void deletedRootEvictsCachedResultsBeforeDirectoryIsRecreated(boolean filesFirst) throws IOException {
+        assertUnavailableRootEvictsCaches(false, filesFirst);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rootReplacedByFileEvictsCachedResultsBeforeDirectoryIsRecreated(boolean filesFirst) throws IOException {
+        assertUnavailableRootEvictsCaches(true, filesFirst);
+    }
+
+    private void assertUnavailableRootEvictsCaches(boolean replaceWithFile, boolean filesFirst) throws IOException {
+        Path cachedRoot = Files.createDirectory(root.resolve("cached"));
+        Path child = Files.createDirectory(cachedRoot.resolve("child"));
+        Path oldFile = Files.write(child.resolve("old.bin"), new byte[3]);
+        Path sibling = Files.createDirectory(root.resolve("sibling"));
+        Path siblingFile = Files.write(sibling.resolve("keep.bin"), new byte[5]);
+        assertEquals(8, StorageScanner.calculateFolderSize(root.toFile()));
+        assertEquals(2, StorageScanner.scanAllFiles(root.toFile()).size());
+        assertEquals(3, StorageScanner.calculateFolderSize(cachedRoot.toFile()));
+        assertEquals(1, StorageScanner.scanAllFiles(cachedRoot.toFile()).size());
+        StorageScanner.scanAllFiles(child.toFile());
+        assertEquals(5, StorageScanner.calculateFolderSize(sibling.toFile()));
+        StorageScanner.scanAllFiles(sibling.toFile());
+
+        Files.delete(oldFile);
+        Files.delete(child);
+        Files.delete(cachedRoot);
+        if (replaceWithFile) {
+            Files.write(cachedRoot, new byte[11]);
+        }
+        // Both entry points must detect the change when queried first.
+        if (filesFirst) {
+            assertTrue(StorageScanner.scanAllFiles(cachedRoot.toFile()).isEmpty());
+            assertEquals(0, StorageScanner.calculateFolderSize(cachedRoot.toFile()));
+        } else {
+            assertEquals(0, StorageScanner.calculateFolderSize(cachedRoot.toFile()));
+            assertTrue(StorageScanner.scanAllFiles(cachedRoot.toFile()).isEmpty());
+        }
+        long scanned = StorageScanner.getScannedCount();
+        assertEquals(5, StorageScanner.calculateFolderSize(sibling.toFile()));
+        assertEquals(scanned, StorageScanner.getScannedCount(), "Sibling caches should survive");
+        if (replaceWithFile) {
+            Files.delete(cachedRoot);
+        }
+        Files.createDirectory(cachedRoot);
+        Files.createDirectory(child);
+        Path newFile = Files.write(child.resolve("new.bin"), new byte[7]);
+
+        assertEquals(7, StorageScanner.calculateFolderSize(cachedRoot.toFile()));
+        assertEquals(7, StorageScanner.calculateFolderSize(child.toFile()));
+        assertEquals(List.of(newFile.toString()), StorageScanner.scanAllFiles(child.toFile())
+                .stream().map(FileInfo::path).toList());
+        assertEquals(List.of(newFile.toString()), StorageScanner.scanAllFiles(cachedRoot.toFile())
+                .stream().map(FileInfo::path).toList());
+        assertEquals(12, StorageScanner.calculateFolderSize(root.toFile()),
+                "Ancestor totals must also discard the vanished directory");
+        assertEquals(List.of(newFile.toString(), siblingFile.toString()).stream().sorted().toList(),
+                StorageScanner.scanAllFiles(root.toFile()).stream().map(FileInfo::path).sorted().toList());
+        scanned = StorageScanner.getScannedCount();
+        assertEquals(5, StorageScanner.calculateFolderSize(sibling.toFile()));
+        assertEquals(List.of(siblingFile.toString()), StorageScanner.scanAllFiles(sibling.toFile())
+                .stream().map(FileInfo::path).toList());
+        assertEquals(scanned, StorageScanner.getScannedCount(), "Sibling caches should survive");
     }
 
     private static void createSymbolicLinkOrSkip(Path link, Path target) throws IOException {

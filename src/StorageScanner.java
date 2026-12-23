@@ -58,7 +58,9 @@ public class StorageScanner {
         // ANCHOR: Calculate Folder Size
         public static long calculateFolderSize(File folder) {
 
-                if (isSymbolicLink(folder)) {
+                // Cached results are only valid while the root remains a real directory.
+                if (isSymbolicLink(folder) || !folder.isDirectory()) {
+                        invalidateCache(folder);
                         return 0;
                 }
 
@@ -229,9 +231,10 @@ public class StorageScanner {
         public static List<FileInfo> scanAllFiles(
                         File folder) {
 
-                // Check before cache lookup: this path may have been replaced
-                // by a link since the original directory was scanned.
-                if (isSymbolicLink(folder)) {
+                // Evict before lookup, including related caches that could become
+                // stale if a deleted or replaced directory is later recreated.
+                if (isSymbolicLink(folder) || !folder.isDirectory()) {
+                        invalidateCache(folder);
                         return new ArrayList<>();
                 }
 

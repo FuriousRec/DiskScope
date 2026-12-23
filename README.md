@@ -49,6 +49,8 @@ That is roughly a **75x improvement** for the initial full-drive scan on the dev
 - Java fallback scanner when raw NTFS access is unavailable
 - Cycle-safe fallback traversal that skips symbolic-link entries and scan roots,
   including roots replaced by a link after caching
+- Fallback cache eviction when a scanned directory disappears or becomes a file or link,
+  so recreated directories receive fresh sizes and file lists
 - RAM-backed folder browsing after indexing
 - Cycle-safe NTFS file queries that expand each directory ID once, including self-referencing roots
 - Folder-size aggregation
