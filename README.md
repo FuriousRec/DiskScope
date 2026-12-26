@@ -53,7 +53,8 @@ That is roughly a **75x improvement** for the initial full-drive scan on the dev
   so recreated directories receive fresh sizes and file lists
 - RAM-backed folder browsing after indexing
 - Cycle-safe NTFS file queries that expand each directory ID once, including self-referencing roots
-- Folder-size aggregation
+- Folder-size aggregation through every indexed ancestor, including trees deeper than
+  256 directories, with cycle detection for corrupt parent links
 - Largest-files view
 - Deterministic largest-file selection: size descending, then full path ascending
   using Java's case-sensitive string order, including ties at the result limit

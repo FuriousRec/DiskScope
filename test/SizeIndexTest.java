@@ -74,6 +74,43 @@ class SizeIndexTest {
                 .largestFiles().isEmpty());
     }
 
+    @Test
+    void countsFilesThroughMoreThan256Ancestors() {
+        Map<Long, MftEntry> tree = new LinkedHashMap<>();
+        for (long id = 1; id <= 1024; id++) {
+            tree.put(id, directory(id, id == 1 ? 1 : id - 1, "folder-" + id));
+        }
+        tree.put(2048L, file(2048, 1024, "deep.bin", 7));
+        tree.put(2049L, file(2049, 512, "middle.bin", 11));
+
+        SizeIndex.Result result = SizeIndex.build(tree, 2);
+
+        assertEquals(1024, result.folderSizes().size());
+        for (long id = 1; id <= 1024; id++) {
+            assertEquals(id <= 512 ? 18L : 7L, result.folderSizes().get(id),
+                    "Incorrect total for ancestor " + id);
+        }
+        assertEquals(List.of(11L, 7L), result.largestFiles().stream()
+                .map(SizeIndex.SizedEntry::sizeInBytes).toList());
+    }
+
+    @Test
+    void longParentCycleTerminatesAndCountsEveryDirectoryOnce() {
+        Map<Long, MftEntry> tree = new LinkedHashMap<>();
+        for (long id = 1; id <= 1024; id++) {
+            tree.put(id, directory(id, id == 1 ? 1024 : id - 1, "folder-" + id));
+        }
+        tree.put(2048L, file(2048, 1024, "data.bin", 7));
+
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> {
+            SizeIndex.Result result = SizeIndex.build(tree, 0);
+            assertEquals(1024, result.folderSizes().size());
+            for (long id = 1; id <= 1024; id++) {
+                assertEquals(7L, result.folderSizes().get(id));
+            }
+        });
+    }
+
     private static MftEntry directory(long id, long parentId, String name) {
         return new MftEntry(id, parentId, name, true);
     }
