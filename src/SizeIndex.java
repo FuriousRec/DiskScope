@@ -75,18 +75,13 @@ public class SizeIndex {
             /*
              * Corrupt MFT data can contain parent cycles. Track visited
              * directory IDs so each file contributes to a folder at most once.
-             * The depth limit remains a guard against unreasonably deep chains.
+             * The visited set also bounds traversal by the indexed directory count,
+             * without truncating valid deep trees.
              */
             Set<Long> visitedParentIds =
                     new HashSet<>();
 
-            for (int depth = 0;
-                 depth < 256;
-                 depth++) {
-
-                if (!visitedParentIds.add(parentId)) {
-                    break;
-                }
+            while (visitedParentIds.add(parentId)) {
 
                 MftEntry parent =
                         entries.get(parentId);
