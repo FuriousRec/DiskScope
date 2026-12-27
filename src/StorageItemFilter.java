@@ -142,6 +142,17 @@ public final class StorageItemFilter {
             }
         }
 
+        for (SizeConstraint constraint : sizeConstraints) {
+            if (!constraint.matches(item.sizeInBytes())) {
+                return false;
+            }
+        }
+        // Metadata-only queries do not need normalized text fields. Reject size
+        // mismatches before allocating the searchable text for mixed queries too.
+        if (textTerms.isEmpty()) {
+            return true;
+        }
+
         List<String> searchableFields = java.util.stream.Stream.of(
                 item.name(),
                 item.file().getAbsolutePath(),
@@ -157,11 +168,6 @@ public final class StorageItemFilter {
             }
         }
 
-        for (SizeConstraint constraint : sizeConstraints) {
-            if (!constraint.matches(item.sizeInBytes())) {
-                return false;
-            }
-        }
         return true;
     }
 
