@@ -393,6 +393,7 @@ kind:file ext:pdf
 kind:directory size:>=1GB
 ```
 
+Spaces inside double quotes are literal, including leading and trailing spaces.
 Double quotes match a contiguous, case-insensitive phrase within one name, path,
 type or recommendation field: `"annual report"` excludes `annual draft report`.
 Combine phrases with ordinary words and predicates; every term must match.

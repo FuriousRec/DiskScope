@@ -36,7 +36,7 @@ public final class StorageItemFilter {
             // Quoted terms are always literal text, even when they resemble
             // a size or extension predicate.
             if (searchTerm.quoted()) {
-                textTerms.add(normalize(term));
+                textTerms.add(foldCase(term));
                 continue;
             }
             Matcher matcher = SIZE_TERM.matcher(term);
@@ -160,7 +160,7 @@ public final class StorageItemFilter {
                 item.recommendationLabel(),
                 item.storageType().name().replace('_', ' '),
                 item.cleanupAction().name().replace('_', ' '))
-                .map(StorageItemFilter::normalize).toList();
+                .map(StorageItemFilter::foldCase).toList();
 
         for (String term : textTerms) {
             if (searchableFields.stream().noneMatch(field -> field.contains(term))) {
@@ -181,6 +181,11 @@ public final class StorageItemFilter {
             default -> throw new IllegalArgumentException("Unsupported size unit: " + unit);
         };
         return new BigDecimal(amount).multiply(BigDecimal.valueOf(multiplier));
+    }
+
+    // Case folding preserves whitespace that belongs to a literal phrase or field.
+    private static String foldCase(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT);
     }
 
     private static String normalize(String value) {
