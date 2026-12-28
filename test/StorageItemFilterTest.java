@@ -338,6 +338,32 @@ class StorageItemFilterTest {
         }
     }
 
+    @Test
+    void quotedPhraseRetainsLeadingAndTrailingSpaces() throws IOException {
+        StorageItem surrounded = item("the annual report.pdf", 2048, false);
+        StorageItem prefix = item("annual report.pdf", 2048, false);
+        StorageItem suffix = item("the annual.pdf", 2048, false);
+        List<StorageItem> rows = List.of(prefix, surrounded, suffix);
+        assertEquals(List.of(surrounded), StorageItemFilter.filter(rows,
+                "\" annual \" ext:pdf size:>=1KB"));
+        String csv = exportCsv(StorageItemFilter.filter(rows, "\" annual \""));
+        assertTrue(csv.contains("the annual report.pdf"));
+        assertFalse(csv.contains("\"annual report.pdf\""));
+        assertFalse(csv.contains("the annual.pdf"));
+    }
+
+    @Test
+    void phraseWhitespaceAtFieldEdgesRemainsSearchable() {
+        StorageItem padded = item("padded.txt", StorageType.USER_DATA,
+                CleanupAction.SAFE_TO_REVIEW, "  Special  ", "Review");
+        StorageItem plain = item("plain.txt", StorageType.USER_DATA,
+                CleanupAction.SAFE_TO_REVIEW, "Special", "Review");
+        assertEquals(List.of(padded), StorageItemFilter.filter(
+                List.of(plain, padded), "\"  SPECIAL  \""));
+        assertEquals(List.of(plain, padded), StorageItemFilter.filter(
+                List.of(plain, padded), "special"));
+    }
+
     private static StorageItem item(
             String name, long size, boolean directory) {
         return new StorageItem(new File("reports.pdf", name), name, size, directory,
